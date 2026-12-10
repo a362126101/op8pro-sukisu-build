@@ -1,0 +1,186 @@
+name: Build OnePlus 8 Pro (ColorOS 12.1 A12) SukiSU + SUSFS
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [ mainline ]
+    paths:
+      - '.github/workflows/build-oneplus8pro-coloros12-a12-sukisu-susfs.yml'
+
+env:
+  DEVICE_NAME : "oneplus_8pro_cn"
+  DEVICE_CODENAME : "instantnoodlep"
+
+  CUSTOM_CMDS : "CLANG_TRIPLE=aarch64-linux-gnu-"
+  EXTRA_CMDS : ""
+
+  KERNEL_SOURCE : "https://github.com/OnePlusOSS/android_kernel_oneplus_sm8250.git"
+  KERNEL_BRANCH : "oneplus/sm8250_s_12.1"
+
+  CLANG_SOURCE : "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android12L-release/clang-r416183b.tar.gz"
+  CLANG_BRANCH : ""
+
+  GCC_GNU : false
+  GCC_64_SOURCE : "https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9.git"
+  GCC_64_BRANCH : "android12L-release"
+  GCC_32_SOURCE : "https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9.git"
+  GCC_32_BRANCH : "android12L-release"
+
+  DEFCONFIG_SOURCE: ""
+  DEFCONFIG_NAME : "vendor/kona-perf_defconfig"
+  DEFCONFIG_ORIGIN_IMAGE: ""
+  DEFCONFIG_FROM_BOOT: false
+
+  KERNELSU_SOURCE : ""
+  KERNELSU_BRANCH : ""
+
+  KERNELSU_AUTO_GET : "true"
+  KERNELSU_AUTO_FORK : "sukisu"
+
+  SUSFS_ENABLE : true
+  SUSFS_FIXED : true
+
+  AK3_SOURCE : "https://github.com/JackA1ltman/OP8_AnyKernel3.git"
+  AK3_BRANCH : "main"
+
+  BOOT_SOURCE : ""
+
+  NEED_DTBO : false
+  NEED_SAFE_DTBO : false
+  GENERATE_DTB : "false"
+
+  ROM_TEXT : "coloros12.1_a12_sukisu_susfs"
+
+  PYTHON_VERSION: "3"
+  PACK_METHOD: "AnyKernel3"
+  PACK_KMODULES: "false"
+  KERNELSU_METHOD: "shell"
+
+  PATCHES_SOURCE: "JackA1ltman/NonGKI_Kernel_Patches"
+  PATCHES_BRANCH: "op_kernel"
+  SUSFS_FOLDER_FIXED: "kona_oos"
+  SUSFS_PATCH_FIXED: "susfs_fixed"
+
+  REKERNEL_ENABLE: "false"
+  DROIDSPACES_ENABLE: "false"
+  NOMOUNT_ENABLE: "true"
+  FGETPRIORITY_ENABLE: "false"
+  VPNHIDE_ENABLE: "false"
+
+  HOOK_METHOD: "normal"
+
+  KPM_ENABLE: "false"
+  KPM_INLINE: "false"
+  KPM_KPATCH_NEXT: "false"
+  KPM_PATCH_SOURCE: ""
+
+  BASEBAND_GUARD_ENABLE: "true"
+  BASEBAND_GUARD_BOOT: "false"
+
+  GENERATE_CHIP: "qcom"
+
+  BUILD_DEBUGGER: "true"
+  SKIP_PATCH: "false"
+
+  BUILD_OTHER_CONFIG: "false"
+  MERGE_CONFIG_FILES: "vendor/debugfs.config"
+  FREE_MORE_SPACE: "false"
+
+jobs:
+  build-kernel:
+    name: OnePlus 8 Pro (ColorOS 12.1 A12) SukiSU + SUSFS
+    runs-on: ubuntu-22.04
+    env:
+      CCACHE_COMPILERCHECK: "%compiler% -dumpmachine; %compiler% -dumpversion"
+      CCACHE_NOHASHDIR: "true"
+      CCACHE_HARDLINK: "true"
+
+    steps:
+      - name: ⏰ Checkout repository
+        uses: actions/checkout@v6
+
+      - name: ⌛️ Compilation environment preparation
+        uses: ./.github/workflows/build-env
+
+      - name: ⚙️ Get necessary tools
+        uses: ./.github/workflows/build-ready
+
+      - name: 🪝 Patch Kernel of SUSFS
+        uses: ./.github/workflows/patch-susfs
+
+      - name: 🔗 Patch for no-kprobe
+        uses: ./.github/workflows/patch-no-kprobe
+
+      - name: 🛠 Fix broken Kconfig symlinks (OOS12 source bug)
+        run: |
+          cd $GITHUB_WORKSPACE/device_kernel
+          # OnePlus official A12 source ships symlinks pointing to private/unpublished vendor dirs.
+          # Replace every broken symlink with a real dir + empty Kconfig so defconfig can parse.
+          find . -xtype l -print | while read -r link; do
+            echo "Fixing broken symlink: $link"
+            rm -f "$link"
+            mkdir -p "$link"
+            : > "$link/Kconfig"
+          done
+          # Also create placeholders for any source target still missing
+          grep -rhoE '^[[:space:]]*(source|rsource)[[:space:]]+[^#[:space:]]+' --include='Kconfig*' . 2>/dev/null | sed -E 's/^[[:space:]]*(source|rsource)[[:space:]]+//; s/"//g' | sort -u | while read -r p; do
+            case "$p" in /*) continue;; esac
+            if [ ! -e "$p" ]; then
+              mkdir -p "$(dirname "$p")"
+              : > "$p"
+              echo "placeholder: $p"
+            fi
+          done
+          echo "[+] Broken Kconfig sources patched."
+
+          # ---- Disable OPlus proprietary features (private vendor sources missing) ----
+          # OnePlus public A12 source uses #ifdef OPLUS_FEATURE_* to pull in private headers
+          # (sched_assist / healthinfo / iomonitor) that are NOT published. Force those
+          # conditional blocks OFF so the compiler takes the normal/empty branch.
+          # This does NOT affect root / SUSFS / hiding.
+          grep -rl 'OPLUS_FEATURE_' --include='*.c' --include='*.h' . 2>/dev/null | while read -r f; do
+            sed -i -E 's/^([[:space:]]*)#ifdef (OPLUS_FEATURE_[A-Z0-9_]*)/\1#if 0/' "$f"
+          done
+          echo "[+] OPLUS_FEATURE_* blocks disabled"
+          # Flip CONFIG_*OPLUS* switches off in defconfig
+          DEFCONFIG="arch/arm64/configs/vendor/kona-perf_defconfig"
+          if [ -f "$DEFCONFIG" ]; then
+            sed -i -E 's/^(CONFIG_[A-Z0-9_]*OPLUS[A-Z0-9_]*)=y/\1=n/' "$DEFCONFIG"
+            # rootguard is a private/vendor symlink; disable its gate so the
+            # empty placeholder dir created above is never compiled.
+            sed -i -E 's/^CONFIG_OPLUS_SECURE_GUARD=y/CONFIG_OPLUS_SECURE_GUARD=n/' "$DEFCONFIG"
+            echo "[+] OPlus Kconfig switches disabled (incl. SECURE_GUARD)"
+          fi
+
+      - name: 🪛 Extra Kernel Options
+        run: |
+          cd $GITHUB_WORKSPACE/device_kernel
+
+
+      - name: 🧰 Patch Kernel of Re:Kernel
+        uses: ./.github/workflows/patch-rekernel
+
+      - name: 💿 Patch Kernel of Droidspaces
+        uses: ./.github/workflows/patch-droidspaces
+
+      - name: 🔒 Patch Kernel of Baseband Guard
+        uses: ./.github/workflows/patch-baseband-guard
+
+      - name: 🛡️ Patch Kernel of NoMount
+        uses: ./.github/workflows/patch-nomount
+
+      - name: ⛔ Patch Kernel of fgetpriority
+        uses: ./.github/workflows/patch-fgetpriority
+
+      - name: 🛜 Patch Kernel of VPNHide
+        uses: ./.github/workflows/patch-vpnhide
+
+      - name: 🚀 Build Process
+        uses: ./.github/workflows/build-process
+
+      - name: 🔩 Pack Process
+        uses: ./.github/workflows/pack-process
+
+      - name: ✏️ Upload Artifacts
+        uses: ./.github/workflows/upload-files
