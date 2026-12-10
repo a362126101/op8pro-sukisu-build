@@ -168,7 +168,8 @@ jobs:
             drivers/soc/oplus/iomonitor drivers/soc/oplus/sensor \
             include/linux/healthinfo include/linux/iomonitor; do
             if [ -e "$d" ] && [ ! -f "$d/Makefile" ]; then
-              rm -f "$d"
+              # Dangling symlinks must be replaced by real dirs; real dirs are kept.
+              if [ -L "$d" ]; then rm -f "$d"; fi
               mkdir -p "$d"
               printf '# auto-generated empty Makefile for vendor placeholder\n' > "$d/Makefile"
               echo "[fix] added $d/Makefile"
@@ -181,7 +182,7 @@ jobs:
             [ -f "$d/Makefile" ] && continue
             base=$(basename "$d")
             grep -rqE "obj-[A-Za-z]+[[:space:]]*\+?=[[:space:]]+[^#]*${base}/" --include='Makefile' . 2>/dev/null || continue
-            printf '# auto-generated empty Makefile for vendor placeholder\n' > "$d/Makefile"
+            printf '# auto-generated empty Makefile for vendor placeholder\n' > "$d/Makefile" 2>/dev/null || continue
             echo "[fix2] added $d/Makefile"
           done
 
