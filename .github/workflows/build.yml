@@ -157,13 +157,19 @@ jobs:
         run: |
           cd $GITHUB_WORKSPACE/device_kernel
           # The "Fix broken Kconfig symlinks" step replaces OOS12 private/vendor
-          # dangling symlinks with empty dirs (Kconfig only). Some of these are
-          # referenced as "obj-y += <dir>/" in Makefiles, so kbuild needs a
-          # Makefile in them. Add an empty one ONLY to dirs that are empty
-          # placeholders (have Kconfig but no Makefile) to avoid touching real code.
-          for d in arch/arm64/kernel/rootguard kernel/keventupload kernel/special_opt \
-                   kernel/sched_assist block/uxio_first net/oplus_modules; do
-            if [ -d "$d" ] && [ ! -f "$d/Makefile" ]; then
+          # dangling symlinks with empty dirs (Kconfig only, no Makefile). Any such
+          # dir referenced as "obj-y += <dir>/" makes kbuild fail with
+          # "No rule to make target '<dir>/Makefile'". Walk the whole tree and add
+          # an empty Makefile to every empty placeholder dir (exists, no Makefile,
+          # and contains no .c/.h source) so all of them are covered at once.
+          find . -type d -print | while read -r d; do
+            [ "$d" = "." ] && continue
+            [ -f "$d/Makefile" ] && continue
+            has_src=$(find "$d" -maxdepth 1 -type f \( -name '*.c' -o -name '*.h' -o -name 'Kconfig' \) | head -1)
+            [ -z "$has_src" ] && continue
+            # Only touch dirs that are referenced by an obj-* line somewhere
+            base=$(basename "$d")
+            if grep -rqE "obj-[A-Za-z]+[[:space:]]*\+?=[[:space:]]+[^#]*${base}/" --include='Makefile' . 2>/dev/null; then
               printf '# auto-generated empty Makefile for vendor placeholder\n' > "$d/Makefile"
               echo "[fix] added $d/Makefile"
             fi
