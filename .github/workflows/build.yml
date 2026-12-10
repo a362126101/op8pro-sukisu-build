@@ -161,12 +161,15 @@ jobs:
           done
           echo "[+] OPLUS_FEATURE_* blocks disabled"
           # mutex.h/rwsem.h: the sed above blanks the struct field ux_dep_task
-          # (#ifdef block) but the #else init macros still reference it ->
-          # "field designator does not refer to any field". Drop those lines.
+          # (#ifdef -> #if 0) but "#ifndef OPLUS_FEATURE_SCHED_ASSIST" is NOT
+          # matched by that sed, so the compiler takes the #else branch whose
+          # init macro references the now-missing field. Force those #ifndef
+          # guards to "#if 1" so the clean (no ux_dep_task) branch is used and
+          # the macro structure stays intact.
           for hf in include/linux/mutex.h include/linux/rwsem.h; do
             if [ -f "$hf" ]; then
-              sed -i '/\.ux_dep_task[[:space:]]*=/d' "$hf"
-              echo "[+] $hf ux_dep_task initializer removed"
+              sed -i -E 's/^#ifndef OPLUS_FEATURE_SCHED_ASSIST/#if 1/' "$hf"
+              echo "[+] $hf SCHED_ASSIST guard forced to #if 1"
             fi
           done
           # Flip CONFIG_*OPLUS* switches off in defconfig
