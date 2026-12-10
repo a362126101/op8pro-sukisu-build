@@ -187,6 +187,18 @@ jobs:
       - name: 🪛 Extra Kernel Options
         run: |
           cd $GITHUB_WORKSPACE/device_kernel
+          # ROOT CAUSE FIX: OplusKernelEnvConfig.mk injects every OPLUS_FEATURE_*
+          # macro into KBUILD_CFLAGS via a foreach over ALLOWED_MCROS. Those gates
+          # activate code that depends on unpublished private headers/symbols.
+          # Neutralize ALL of them at once by emptying the two -D foreach loops,
+          # so every #ifdef OPLUS_FEATURE_* / #if defined(...) takes the else path.
+          ENVCFG=OplusKernelEnvConfig.mk
+          if [ -f "$ENVCFG" ]; then
+            # Replace "-D$(myfeature)" with a harmless no-op define name so no
+            # OPLUS_FEATURE_* macro is ever defined to the compiler.
+            sed -i 's/-D\$(myfeature)/-D__OPLUS_DISABLED__/g' "$ENVCFG"
+            echo "[+] OplusKernelEnvConfig.mk: all OPLUS_FEATURE_* macro injection disabled"
+          fi
           # OOS12 private/vendor dirs are dangling symlinks. The symlink-fix step
           # replaces them with empty dirs; any referenced by "obj-y += <dir>/"
           # then fails with "No rule to make target '<dir>/Makefile'".
