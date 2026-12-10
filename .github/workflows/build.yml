@@ -120,9 +120,26 @@ jobs:
           find . -xtype l -print | while read -r link; do
             echo "Fixing broken symlink: $link"
             rm -f "$link"
-            mkdir -p "$link"
-            : > "$link/Kconfig"
+            case "$link" in
+              *.h)
+                # Header symlink -> create an empty header stub, not a directory
+                mkdir -p "$(dirname "$link")"
+                printf '/* auto-generated stub for private header */\n' > "$link"
+                echo "  -> header stub"
+                ;;
+              *)
+                mkdir -p "$link"
+                : > "$link/Kconfig"
+                ;;
+            esac
           done
+          # Non-symlink private headers that are #included directly with no stub.
+          # Provide minimal definitions for symbols used by OOS12 code.
+          mkdir -p include/soc/oplus/system
+          if [ ! -f include/soc/oplus/system/oplus_project.h ]; then
+            printf '/* stub */\n#ifndef _OPLUS_PROJECT_H\n#define _OPLUS_PROJECT_H\n#define AGING 1\n#define USER 0\nstatic inline int get_eng_version(void) { return USER; }\nstatic inline int oplus_daily_build(void) { return 0; }\n#endif\n' > include/soc/oplus/system/oplus_project.h
+            echo "[+] oplus_project.h stub created"
+          fi
           # Also create placeholders for any source target still missing
           grep -rhoE '^[[:space:]]*(source|rsource)[[:space:]]+[^#[:space:]]+' --include='Kconfig*' . 2>/dev/null | sed -E 's/^[[:space:]]*(source|rsource)[[:space:]]+//; s/"//g' | sort -u | while read -r p; do
             case "$p" in /*) continue;; esac
@@ -143,13 +160,15 @@ jobs:
             sed -i -E 's/^([[:space:]]*)#ifdef (OPLUS_FEATURE_[A-Z0-9_]*)/\1#if 0/' "$f"
           done
           echo "[+] OPLUS_FEATURE_* blocks disabled"
-          # mutex.h: the sed above blanks the struct field ux_dep_task (#ifdef block)
-          # but the #else init macro still references it -> "field designator does
-          # not refer to any field". Drop that single initializer line.
-          if [ -f include/linux/mutex.h ]; then
-            sed -i '/\.ux_dep_task[[:space:]]*=/d' include/linux/mutex.h
-            echo "[+] mutex.h ux_dep_task initializer removed"
-          fi
+          # mutex.h/rwsem.h: the sed above blanks the struct field ux_dep_task
+          # (#ifdef block) but the #else init macros still reference it ->
+          # "field designator does not refer to any field". Drop those lines.
+          for hf in include/linux/mutex.h include/linux/rwsem.h; do
+            if [ -f "$hf" ]; then
+              sed -i '/\.ux_dep_task[[:space:]]*=/d' "$hf"
+              echo "[+] $hf ux_dep_task initializer removed"
+            fi
+          done
           # Flip CONFIG_*OPLUS* switches off in defconfig
           DEFCONFIG="arch/arm64/configs/vendor/kona-perf_defconfig"
           if [ -f "$DEFCONFIG" ]; then
@@ -157,7 +176,9 @@ jobs:
             # rootguard is a private/vendor symlink; disable its gate so the
             # empty placeholder dir created above is never compiled.
             sed -i -E 's/^CONFIG_OPLUS_SECURE_GUARD=y/CONFIG_OPLUS_SECURE_GUARD=n/' "$DEFCONFIG"
-            echo "[+] OPlus Kconfig switches disabled (incl. SECURE_GUARD)"
+            # VIRTUAL_RESERVE_MEMORY pulls in private arch_mmap.h structs.
+            sed -i -E 's/^CONFIG_VIRTUAL_RESERVE_MEMORY=y/# CONFIG_VIRTUAL_RESERVE_MEMORY is not set/' "$DEFCONFIG"
+            echo "[+] OPlus Kconfig switches disabled (incl. SECURE_GUARD, VIRTUAL_RESERVE_MEMORY)"
           fi
 
       - name: 🪛 Extra Kernel Options
