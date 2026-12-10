@@ -156,6 +156,18 @@ jobs:
       - name: 🪛 Extra Kernel Options
         run: |
           cd $GITHUB_WORKSPACE/device_kernel
+          # The "Fix broken Kconfig symlinks" step replaces OOS12 private/vendor
+          # dangling symlinks with empty dirs (Kconfig only). Some of these are
+          # referenced as "obj-y += <dir>/" in Makefiles, so kbuild needs a
+          # Makefile in them. Add an empty one ONLY to dirs that are empty
+          # placeholders (have Kconfig but no Makefile) to avoid touching real code.
+          for d in arch/arm64/kernel/rootguard kernel/keventupload kernel/special_opt \
+                   kernel/sched_assist block/uxio_first net/oplus_modules; do
+            if [ -d "$d" ] && [ ! -f "$d/Makefile" ]; then
+              printf '# auto-generated empty Makefile for vendor placeholder\n' > "$d/Makefile"
+              echo "[fix] added $d/Makefile"
+            fi
+          done
 
 
       - name: 🧰 Patch Kernel of Re:Kernel
