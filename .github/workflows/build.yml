@@ -143,6 +143,13 @@ jobs:
             sed -i -E 's/^([[:space:]]*)#ifdef (OPLUS_FEATURE_[A-Z0-9_]*)/\1#if 0/' "$f"
           done
           echo "[+] OPLUS_FEATURE_* blocks disabled"
+          # mutex.h: the sed above blanks the struct field ux_dep_task (#ifdef block)
+          # but the #else init macro still references it -> "field designator does
+          # not refer to any field". Drop that single initializer line.
+          if [ -f include/linux/mutex.h ]; then
+            sed -i '/\.ux_dep_task[[:space:]]*=/d' include/linux/mutex.h
+            echo "[+] mutex.h ux_dep_task initializer removed"
+          fi
           # Flip CONFIG_*OPLUS* switches off in defconfig
           DEFCONFIG="arch/arm64/configs/vendor/kona-perf_defconfig"
           if [ -f "$DEFCONFIG" ]; then
@@ -166,6 +173,7 @@ jobs:
             fs/erofs fs/exfat fs/oext4 fs/of2fs fs/osdcardfs \
             drivers/soc/oplus/device_info drivers/soc/oplus/healthinfo \
             drivers/soc/oplus/iomonitor drivers/soc/oplus/sensor \
+            drivers/scsi/oufs \
             include/linux/healthinfo include/linux/iomonitor; do
             if [ -e "$d" ] && [ ! -f "$d/Makefile" ]; then
               # Dangling symlinks must be replaced by real dirs; real dirs are kept.
@@ -175,13 +183,16 @@ jobs:
               echo "[fix] added $d/Makefile"
             fi
           done
-          # Strategy 2: catch any remaining empty dir that is referenced by an
-          # obj-* line but has no Makefile (dereference symlinks with -L).
+          # Strategy 2: catch every remaining placeholder dir created by the
+          # symlink-fix step. Such dirs contain ONLY an empty Kconfig (no .c/.h,
+          # no Makefile). Add an empty Makefile so any obj-* reference resolves.
           find -L . -type d 2>/dev/null | while read -r d; do
             [ "$d" = "." ] && continue
             [ -f "$d/Makefile" ] && continue
-            base=$(basename "$d")
-            grep -rqE "obj-[A-Za-z]+[[:space:]]*\+?=[[:space:]]+[^#]*${base}/" --include='Makefile' . 2>/dev/null || continue
+            # Count regular files directly inside; placeholders have exactly 1 (Kconfig)
+            n=$(find "$d" -maxdepth 1 -type f 2>/dev/null | wc -l)
+            [ "$n" -eq 1 ] || continue
+            [ -f "$d/Kconfig" ] || continue
             printf '# auto-generated empty Makefile for vendor placeholder\n' > "$d/Makefile" 2>/dev/null || continue
             echo "[fix2] added $d/Makefile"
           done
