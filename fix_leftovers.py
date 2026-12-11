@@ -249,3 +249,23 @@ def stub_missing_private_headers():
 
 
 stub_missing_private_headers()
+
+
+# 9) SukiSU's kernel_includes.h unconditionally includes <linux/static_call.h>,
+#    but this 4.19.157 source tree has no such header. It is only included (no
+#    static_call symbols are used), so an empty stub is sufficient.
+sc = "include/linux/static_call.h"
+if not os.path.exists(sc):
+    with open(sc, "w") as f:
+        f.write("/* auto stub: 4.19 source has no static_call.h; SukiSU only includes it */\n"
+                "#ifndef _LINUX_STATIC_CALL_H\n#define _LINUX_STATIC_CALL_H\n#endif\n")
+    print("++ created", sc)
+
+
+# 10) net/Makefile pulls in the private OPLUS netfilter hook module via a
+#     Makefile variable (OPLUS_FEATURE_WIFI_LUCKYMONEY=1) that is always set.
+#     That module depends on OPLUS-private nf_conn.oplus_app_uid fields which
+#     no longer exist once macros are disabled. Drop the obj-y entry entirely.
+edit("net/Makefile", lambda s: ''.join(
+    line for line in s.splitlines(True)
+    if not ('oplus_nf_hooks' in line and 'obj-' in line)))
