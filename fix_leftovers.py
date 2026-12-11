@@ -404,3 +404,32 @@ def f_subsys(s):
 
 
 edit("drivers/soc/qcom/subsystem_restart.c", f_subsys)
+
+
+# 19) drivers/soc/qcom/socinfo.c: OPLUS_ARCH_EXTENDS (sed'd to "#if 0") wraps a
+#     big if/else-if/else{ chain whose closing brace sits AFTER #endif. When the
+#     block is disabled, that stray '}' closes the function early and err_path
+#     label ends up at top level -> syntax errors. Drop the whole disabled block
+#     so only the generic strlcat + closing brace remain.
+def f_socinfo(s):
+    # Anchor on the block that does "ret = strlcat(msm_soc_str, cpu_of_id_19125"
+    # (the msm_read_hardware_id one), not the earlier return-only block.
+    # Anchor on the unique "goto err_path;" just before this block so we don't
+    # swallow the earlier return-only OPLUS_ARCH_EXTENDS block / function header.
+    pat = re.compile(
+        r'(goto err_path;\s*\n)'
+        r'(#if 0|#ifdef OPLUS_ARCH_EXTENDS)\s*\n'
+        r'\s*if\(\(get_project\(\) == 19125\).*?'
+        r'#endif[^\n]*\n'
+        r'\s*ret = strlcat\(msm_soc_str, cpu_of_id\[socinfo->v0_1.id\]\.soc_id_string,\s*\n'
+        r'\s*sizeof\(msm_soc_str\)\);\s*\n'
+        r'\s*\}\s*\n',
+        re.S)
+    # Keep the generic strlcat but drop the now-orphan closing brace of else{.
+    return pat.sub(
+        lambda m: m.group(1) +
+        '\t\tret = strlcat(msm_soc_str, cpu_of_id[socinfo->v0_1.id].soc_id_string,\n'
+        '\t\t\t\t\tsizeof(msm_soc_str));\n', s, count=1)
+
+
+edit("drivers/soc/qcom/socinfo.c", f_socinfo)
