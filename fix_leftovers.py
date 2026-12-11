@@ -461,9 +461,8 @@ stub_c = "drivers/oplus_link_stub.c"
 with open(stub_c, "w") as f:
     f.write("""/* auto stub: OPLUS private symbols whose providers are not published. */
 #include <linux/types.h>
-#include <linux/kernel.h>
-/* variables */
-int cpu_idle_pc_state[NR_CPUS];
+/* variables (array size only needs to be large enough; extern users use []) */
+int cpu_idle_pc_state[256];
 int kswapd_threads = 0;
 /* no-op functions (return 0 / false) */
 long oplus_invoke_syscall(long a, long b, long c, long d) { return 0; }
