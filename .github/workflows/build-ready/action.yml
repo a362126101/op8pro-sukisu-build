@@ -231,8 +231,34 @@ runs:
           }
 
 
+          # Pre-clone SukiSU from the stable GitHub mirror with retries, so the
+          # upstream setup.sh (which clones from an unreliable third-party host)
+          # sees an existing KernelSU/ dir and skips its own flaky clone.
+          PRECLONE_SUKISU(){
+            cd $GITHUB_WORKSPACE/device_kernel
+            if [ -d KernelSU ]; then
+              echo "[+] KernelSU dir already present, skip pre-clone."
+              return 0
+            fi
+            for attempt in 1 2 3 4 5; do
+              echo "[+] Pre-clone SukiSU attempt $attempt (official GitHub mirror)..."
+              rm -rf KernelSU
+              if git clone --depth=1 -b builtin https://github.com/SukiSU-Nova/SukiSU-Nova.git KernelSU; then
+                # setup.sh may 'git checkout main'; make sure that ref exists too
+                git -C KernelSU fetch --depth=1 origin main:refs/heads/main 2>/dev/null || true
+                echo "[+] Pre-clone SukiSU succeeded on attempt $attempt."
+                return 0
+              fi
+              echo "[-] Pre-clone attempt $attempt failed, retrying..."
+              sleep 8
+            done
+            echo "[-] All pre-clone attempts failed."
+            return 1
+          }
+
           # Core
           if [[ ${{ env.KERNELSU_AUTO_GET }} == "true" ]]; then
+            PRECLONE_SUKISU
             KERNELSU_AUTO
 
           else
