@@ -121,17 +121,16 @@ BROKEN_C = [
     "mm/reserve_area.c",
     "mm/vm_anti_fragment.c",
 ]
+import shutil as _shutil
 for c in BROKEN_C:
+    # Force this path to be a regular empty C file. [fix2] may have turned the
+    # broken symlink into a (possibly non-empty) directory; rmdir() would fail
+    # on such a dir, so use rmtree. Also handle any leftover symlink.
+    if os.path.islink(c):
+        os.unlink(c)
     if os.path.isdir(c):
-        # remove the auto-created Makefile inside, then the dir itself
-        mk = os.path.join(c, "Makefile")
-        if os.path.exists(mk):
-            os.remove(mk)
-        try:
-            os.rmdir(c)
-        except OSError:
-            continue
-    if not os.path.exists(c):
+        _shutil.rmtree(c, ignore_errors=True)
+    if not os.path.isfile(c):
         with open(c, "w") as f:
             f.write("/* auto stub: private OPLUS source not published */\n")
         print("++ created empty C stub", c)
