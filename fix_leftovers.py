@@ -433,3 +433,20 @@ def f_socinfo(s):
 
 
 edit("drivers/soc/qcom/socinfo.c", f_socinfo)
+
+
+# 20) drivers/soc/qcom/fsa4480-i2c.c: unconditional #include "dsi/dsi_display.h"
+#     (an OPLUS-coupled private header) plus get_main_display() usage. The DP
+#     detection only toggles a private "oplus,dp-support-customized" branch;
+#     disable it by dropping the include and forcing oplus_dp_support false.
+def f_fsa(s):
+    s = s.replace('#include "dsi/dsi_display.h"\n', '')
+    s = s.replace(
+        '\tstruct dsi_display *display = get_main_display();\n'
+        '\tstruct dsi_parser_utils *utils = &display->panel->utils;\n'
+        '\tbool oplus_dp_support = utils->read_bool(utils->data, "oplus,dp-support-customized");',
+        '\tbool oplus_dp_support = false; /* OPLUS DP detect disabled */')
+    return s
+
+
+edit("drivers/soc/qcom/fsa4480-i2c.c", f_fsa)
