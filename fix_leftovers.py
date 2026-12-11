@@ -309,6 +309,7 @@ with open(proj_h, "w") as f:
             "static inline bool oplus_daily_build(void) { return false; }\n"
             "#define AGING 0x7F\n"
             "#define HIGH_TEMP_AGING 0x7E\n"
+            "#define PREVERSION 0x7D\n"
             "#endif\n")
 print("++ enriched", proj_h)
 
@@ -392,3 +393,14 @@ def f_pil(s):
 
 
 edit("drivers/soc/qcom/subsys-pil-tz.c", f_pil)
+
+
+# 18) drivers/soc/qcom/subsystem_restart.c: private variables (delay_panic,
+#     direct_panic), oem_is_fulldump extern, op_restart_modem() definition and a
+#     get_eng_version() check all sit inside #ifdef OPLUS_BUG_STABILITY, but are
+#     used/built unconditionally. These blocks are benign; force them active.
+def f_subsys(s):
+    return s.replace('#ifdef OPLUS_BUG_STABILITY', '#if 1 /* OPLUS_BUG_STABILITY */')
+
+
+edit("drivers/soc/qcom/subsystem_restart.c", f_subsys)
