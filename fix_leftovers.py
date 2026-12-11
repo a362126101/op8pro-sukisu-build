@@ -289,3 +289,21 @@ def f_event(s):
 
 edit("KernelSU/kernel/extension/kpm/kpm.c", f_kpm)
 edit("KernelSU/kernel/sulog/event.c", f_event)
+
+
+# 12) The generic stub generator made soc/oplus/system/oplus_project.h empty,
+#     but drivers/nfc/oplus_nfc/oplus_nfc.c calls get_project() from it.
+#     Provide inline definitions for the common OPLUS project helpers so both
+#     compile and link succeed (all real users are behind disabled macros).
+proj_h = "include/soc/oplus/system/oplus_project.h"
+os.makedirs(os.path.dirname(proj_h), exist_ok=True)
+with open(proj_h, "w") as f:
+    f.write("/* auto stub: private OPLUS project header not published */\n"
+            "#ifndef SOC_OPLUS_SYSTEM_OPLUS_PROJECT_H\n"
+            "#define SOC_OPLUS_SYSTEM_OPLUS_PROJECT_H\n"
+            "#include <linux/types.h>\n"
+            "static inline int get_project(void) { return 0; }\n"
+            "static inline int get_platform(void) { return 0; }\n"
+            "static inline bool is_project(const char *p) { (void)p; return false; }\n"
+            "#endif\n")
+print("++ enriched", proj_h)
