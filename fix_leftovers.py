@@ -269,3 +269,24 @@ if not os.path.exists(sc):
 edit("net/Makefile", lambda s: ''.join(
     line for line in s.splitlines(True)
     if not ('oplus_nf_hooks' in line and 'obj-' in line)))
+
+
+# 11) SukiSU builtin branch has two 4.19 compatibility bugs in files cloned into
+#     KernelSU/kernel/ (cloned by setup.sh before this script runs):
+#     (a) kpm.c uses the new 2-arg access_ok(), but 4.19 arm64 has a 3-arg macro.
+#     (b) sulog/event.c line ~143 uses bare strncpy_from_user_nofault() which does
+#         not exist on 4.19; siblings already use SukiSU's ksu_strncpy_from_user_nofault.
+def f_kpm(s):
+    return s.replace('access_ok(u64_to_user_ptr(cmd.result_code), sizeof(result))',
+                     'access_ok(VERIFY_WRITE, u64_to_user_ptr(cmd.result_code), sizeof(result))')
+
+
+def f_event(s):
+    # Only patch the bare call (line ~143); leave the already-prefixed
+    # ksu_strncpy_from_user_nofault calls (lines ~81, ~258) untouched.
+    return re.sub(r'(?<!ksu_)(?<!__)\bstrncpy_from_user_nofault\(arg,',
+                  'ksu_strncpy_from_user_nofault(arg,', s)
+
+
+edit("KernelSU/kernel/extension/kpm/kpm.c", f_kpm)
+edit("KernelSU/kernel/sulog/event.c", f_event)
