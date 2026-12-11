@@ -165,3 +165,87 @@ def f_fair(s):
 
 
 edit("kernel/sched/fair.c", f_fair)
+
+
+# 7) kernel/sysctl.c: two_hundred (and direct_vm_swappiness) are defined only
+#    under OPLUS_FEATURE_ZRAM_OPT, but referenced unconditionally in the
+#    vm_swappiness_threshold sysctl table. Force that definition block active.
+def f_sysctl(s):
+    s = s.replace(
+        '#if defined(OPLUS_FEATURE_ZRAM_OPT) && defined(CONFIG_OPLUS_ZRAM_OPT)\n'
+        'extern int direct_vm_swappiness;',
+        '#if 1\n/* forced active: OPLUS_FEATURE_ZRAM_OPT disabled */\n'
+        'extern int direct_vm_swappiness;', 1)
+    return s
+
+
+edit("kernel/sysctl.c", f_sysctl)
+
+
+# 8) Generic private-header stub generator. The OOS12 tree has many source files
+#    that #include private OPLUS headers which were never published. Disabling the
+#    macros does not remove these includes, so the compiler dies with
+#    "fatal error: <...oplus...>.h: file not found". For every such include that
+#    has no matching header anywhere in the tree, drop in an empty stub. Empty
+#    stubs are safe here: any real use of their symbols is behind OPLUS macros
+#    that we have already disabled.
+def stub_missing_private_headers():
+    inc_re = re.compile(r'^\s*#include\s+[<"]([^>"]+)[>"]')
+    # collect every header path that physically exists in the tree
+    existing = set()
+    for dirpath, _, files in os.walk("."):
+        for fn in files:
+            if fn.endswith(".h"):
+                rel = os.path.relpath(os.path.join(dirpath, fn), ".")
+                existing.add(rel.replace(os.sep, "/"))
+                existing.add(fn)
+    # scan C/H sources for includes that look private and are missing
+    missing = set()
+    priv_markers = ("oplus", "oem", "soc/oplus", "healthinfo")
+    for dirpath, _, files in os.walk("."):
+        # skip our own generated stubs and build artifacts
+        for fn in files:
+            if not fn.endswith((".c", ".h")):
+                continue
+            fp = os.path.join(dirpath, fn)
+            try:
+                with open(fp, encoding="utf-8", errors="surrogateescape") as f:
+                    for line in f:
+                        m = inc_re.match(line)
+                        if not m:
+                            continue
+                        h = m.group(1)
+                        low = h.lower()
+                        if not any(k in low for k in priv_markers):
+                            continue
+                        # only treat as present if the full path matches a real
+                        # header under include/ (basename match is too loose:
+                        # qcom/boot_mode.h would shadow soc/oplus/system/boot_mode.h)
+                        if ("include/" + h) in existing or h in existing:
+                            continue
+                        missing.add(h)
+            except OSError:
+                pass
+    made = 0
+    for h in sorted(missing):
+        target = os.path.join("include", h)
+        d = os.path.dirname(target)
+        try:
+            os.makedirs(d, exist_ok=True)
+        except OSError:
+            continue
+        if os.path.exists(target):
+            continue
+        guard = "STUB_" + re.sub(r'[^A-Za-z0-9]', '_', h).upper()
+        try:
+            with open(target, "w") as f:
+                f.write("/* auto stub: private OPLUS header not published */\n"
+                        f"#ifndef {guard}\n#define {guard}\n#endif\n")
+            made += 1
+            print("++ stub header", h)
+        except OSError:
+            pass
+    print(f"++ private header stubs created: {made}")
+
+
+stub_missing_private_headers()
