@@ -76,3 +76,66 @@ if not os.path.exists(hp) or os.path.getsize(hp) == 0:
                 "#ifndef _LINUX_HEALTHINFO_ION_H\n#define _LINUX_HEALTHINFO_ION_H\n"
                 "static inline unsigned long ion_total(void) { return 0; }\n#endif\n")
     print("++ created", hp)
+
+
+# 5) Broken .c symlinks were turned into DIRECTORIES by the earlier symlink-fix
+#    step (compiler: "error reading '<file>.c'"). Replace any such directory with
+#    an empty C stub file. Then drop the Makefile object entries that reference
+#    these private OPLUS implementations, so no unresolved symbols appear.
+BROKEN_C = [
+    "drivers/misc/oem_qmi_client.c",
+    "drivers/misc/oplus_rf_cable_monitor.c",
+    "drivers/misc/sim_detect.c",
+    "drivers/staging/android/ion/oplus_ion_boost_pool.c",
+    "fs/proc/task_cpustats.c",
+    "lib/memleak_debug_stackdepot.c",
+    "mm/multi_freearea.c",
+    "mm/process_mm_reclaim.c",
+    "mm/process_mm_reclaim_weak.c",
+    "mm/reserve_area.c",
+    "mm/vm_anti_fragment.c",
+]
+for c in BROKEN_C:
+    if os.path.isdir(c):
+        # remove the auto-created Makefile inside, then the dir itself
+        mk = os.path.join(c, "Makefile")
+        if os.path.exists(mk):
+            os.remove(mk)
+        try:
+            os.rmdir(c)
+        except OSError:
+            continue
+    if not os.path.exists(c):
+        with open(c, "w") as f:
+            f.write("/* auto stub: private OPLUS source not published */\n")
+        print("++ created empty C stub", c)
+
+# 5b) Remove Makefile object lines that pull in the private OPLUS sources above.
+def strip_objs(s, needles):
+    out = []
+    for line in s.splitlines(True):
+        if any(n in line for n in needles) and (
+                'obj-' in line or '-y ' in line or '-y\t' in line):
+            continue
+        out.append(line)
+    return ''.join(out)
+
+edit("fs/proc/Makefile", lambda s: strip_objs(s, ["task_cpustats.o"]))
+edit("mm/Makefile", lambda s: strip_objs(
+    s, ["process_mm_reclaim.o", "process_mm_reclaim_weak.o",
+        "multi_freearea.o", "reserve_area.o", "vm_anti_fragment.o"]))
+
+
+# 6) kernel/sched/fair.c: OOS12 leaves an OPLUS tracepoint call unguarded.
+#    With SCHED_ASSIST macros disabled its symbols vanish; no-op the call.
+def f_fair(s):
+    pat = re.compile(
+        r'\ttrace_sched_cpu_sel\(p,\s*\n'
+        r'.*?\n'  # non-greedy across the argument lines
+        r'\t\t\tstart_cpu\);',
+        re.S)
+    s2 = pat.sub('\t/* trace_sched_cpu_sel disabled: OPLUS private tracepoint */', s, count=1)
+    return s2
+
+
+edit("kernel/sched/fair.c", f_fair)
