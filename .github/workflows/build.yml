@@ -234,6 +234,11 @@ jobs:
           done
 
 
+      - name: 🩹 Repair OOS12 source leftovers
+        run: |
+          cd $GITHUB_WORKSPACE
+          python3 fix_leftovers.py
+
       - name: 🧰 Patch Kernel of Re:Kernel
         uses: ./.github/workflows/patch-rekernel
 
