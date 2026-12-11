@@ -307,3 +307,15 @@ with open(proj_h, "w") as f:
             "static inline bool is_project(const char *p) { (void)p; return false; }\n"
             "#endif\n")
 print("++ enriched", proj_h)
+
+
+# 13) kernel/irq/cpuhotplug.c: an OPLUS debug log condition references private
+#     get_eng_version()/oplus_daily_build()/AGING. It only guards a ratelimited
+#     pr_info, so make it constant false.
+def f_cpuhotplug(s):
+    return s.replace(
+        'if (affinity_broken && (get_eng_version() == AGING || oplus_daily_build())) {',
+        'if (affinity_broken && 0) { /* OPLUS debug disabled */')
+
+
+edit("kernel/irq/cpuhotplug.c", f_cpuhotplug)
