@@ -367,3 +367,15 @@ def f_mmzone(s):
 
 
 edit("include/linux/mmzone.h", f_mmzone)
+
+
+# 16) drivers/usb/pd/policy_engine.c: pd_lobal is defined inside
+#     #ifdef OPLUS_FEATURE_CHG_BASIC (sed'd to "#if 0") but used unconditionally
+#     by typec_is_otg_mode() and friends. Force that guard active.
+def f_pd(s):
+    return re.sub(
+        r'#if 0(\s*\n\s*struct usbpd \*pd_lobal;)',
+        r'#if 1 /* pd_lobal forced */\1', s)
+
+
+edit("drivers/usb/pd/policy_engine.c", f_pd)
