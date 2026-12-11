@@ -319,3 +319,15 @@ def f_cpuhotplug(s):
 
 
 edit("kernel/irq/cpuhotplug.c", f_cpuhotplug)
+
+
+# 14) include/linux/input/qpnp-power-on.h defines PON_RESTART_REASON_NORMAL and
+#     friends inside #ifdef OPLUS_BUG_STABILITY, but msm-poweroff.c uses them
+#     unconditionally. These are plain enum constants (no private symbols), so
+#     force the guard active to restore them.
+def f_pon(s):
+    return s.replace('#ifdef OPLUS_BUG_STABILITY\n/* Add for oplus boot mode*/',
+                     '#if 1 /* OPLUS_BUG_STABILITY forced */\n/* Add for oplus boot mode*/', 1)
+
+
+edit("include/linux/input/qpnp-power-on.h", f_pon)
