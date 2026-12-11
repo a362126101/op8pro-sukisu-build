@@ -305,8 +305,29 @@ with open(proj_h, "w") as f:
             "static inline int get_project(void) { return 0; }\n"
             "static inline int get_platform(void) { return 0; }\n"
             "static inline bool is_project(const char *p) { (void)p; return false; }\n"
+            "static inline int get_eng_version(void) { return 0; }\n"
+            "static inline bool oplus_daily_build(void) { return false; }\n"
+            "#define AGING 0x7F\n"
+            "#define HIGH_TEMP_AGING 0x7E\n"
             "#endif\n")
 print("++ enriched", proj_h)
+
+
+# 12b) soc/oplus/system/oplus_mm_kevent_fb.h was stubbed empty by the generic
+#      generator, but subsys-pil-tz.c calls oplus_kevent_fb_str(). Provide inline
+#      no-op definitions and the FB_* sensor constants it passes.
+kevent_h = "include/soc/oplus/system/oplus_mm_kevent_fb.h"
+os.makedirs(os.path.dirname(kevent_h), exist_ok=True)
+with open(kevent_h, "w") as f:
+    f.write("/* auto stub: private OPLUS kevent header not published */\n"
+            "#ifndef SOC_OPLUS_SYSTEM_OPLUS_MM_KEVENT_FB_H\n"
+            "#define SOC_OPLUS_SYSTEM_OPLUS_MM_KEVENT_FB_H\n"
+            "#define FB_SENSOR 0\n"
+            "#define FB_SENSOR_ID_CRASH 0\n"
+            "static inline void oplus_kevent_fb_str(int a, int b, const char *c)\n"
+            "{ (void)a; (void)b; (void)c; }\n"
+            "#endif\n")
+print("++ enriched", kevent_h)
 
 
 # 13) kernel/irq/cpuhotplug.c: an OPLUS debug log condition references private
@@ -331,3 +352,18 @@ def f_pon(s):
 
 
 edit("include/linux/input/qpnp-power-on.h", f_pon)
+
+
+# 15) include/linux/mmzone.h: NR_IONCACHE_PAGES is inside
+#     #ifdef OPLUS_FEATURE_HEALTHINFO (globally sed'd to "#if 0" on cloud),
+#     but ion_system_heap.c uses it in global_zone_page_state(). The enum item
+#     is harmless (just a counter slot), so force that block active. Handle
+#     both the original and the already-sed'd form.
+def f_mmzone(s):
+    s = re.sub(
+        r'(#if 0|#ifdef OPLUS_FEATURE_HEALTHINFO)(\s*\n\s*NR_IONCACHE_PAGES,)',
+        r'#if 1 /* NR_IONCACHE_PAGES forced */\2', s)
+    return s
+
+
+edit("include/linux/mmzone.h", f_mmzone)
