@@ -57,14 +57,40 @@ edit("mm/vmscan.c", f_vmscan)
 # 3) pstore/ram.c: the global "#ifdef OPLUS_FEATURE_* -> #if 0" sed cut the
 #    closing ")){" of a cross-line if. Restore a valid, self-contained condition.
 def f_ram(s):
-    pat = re.compile(
+    # (a) the "must be non-zero" if condition
+    pat1 = re.compile(
         r'#if 0\s*\n'
         r'\s*!pdata->ftrace_size && !pdata->pmsg_size\s*&& !pdata->device_info_size\)\) \{\s*\n'
         r'#endif[^\n]*\n')
-    return pat.sub('\t\t\t!pdata->ftrace_size && !pdata->pmsg_size)) {\n', s)
+    s = pat1.sub('\t\t\t!pdata->ftrace_size && !pdata->pmsg_size)) {\n', s)
+    # (b) dump_mem_sz expression: sed cut the trailing "- ...device_info_size;"
+    pat2 = re.compile(
+        r'dump_mem_sz = cxt->size - cxt->console_size - cxt->ftrace_size\s*\n'
+        r'#if 0\s*\n'
+        r'\s*- cxt->pmsg_size\s*- cxt->device_info_size;\s*\n'
+        r'#endif[^\n]*\n')
+    s = pat2.sub('\tdump_mem_sz = cxt->size - cxt->console_size - cxt->ftrace_size\n'
+                 '\t\t\t- cxt->pmsg_size;\n', s)
+    return s
 
 
 edit("fs/pstore/ram.c", f_ram)
+
+
+# 3b) kernel/exit.c: OOS12 leaves is_critial_process() call inside a guard that
+#     was commented out with "//". With OPLUS macros disabled the symbol is gone.
+#     Remove the whole debug block (it only prints on "critical svc" exit).
+def f_exit(s):
+    pat = re.compile(
+        r'\s*//#ifdef OPLUS_BUG_STABILITY\s*\n'
+        r'\s*if \(is_critial_process\(tsk\)\) \{\s*\n'
+        r'\s*printk\("critical svc[^;]*;\s*\n'
+        r'\s*\}\s*\n'
+        r'\s*//#endif[^\n]*\n')
+    return pat.sub('\n', s)
+
+
+edit("kernel/exit.c", f_exit)
 
 
 # 4) fs/proc/meminfo.c includes a private OPLUS header unconditionally.
