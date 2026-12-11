@@ -379,3 +379,16 @@ def f_pd(s):
 
 
 edit("drivers/usb/pd/policy_engine.c", f_pd)
+
+
+# 17) drivers/soc/qcom/subsys-pil-tz.c: oplus_kevent_fb_str() call sits inside a
+#     //-commented-out #ifdef block (OOS12 source bug), so it is a bare call to
+#     a private symbol. Stub include paths did not resolve for this file; no-op
+#     the call directly.
+def f_pil(s):
+    return s.replace(
+        'oplus_kevent_fb_str(FB_SENSOR, FB_SENSOR_ID_CRASH, reason);',
+        '/* oplus_kevent_fb_str disabled: OPLUS private */')
+
+
+edit("drivers/soc/qcom/subsys-pil-tz.c", f_pil)
