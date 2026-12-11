@@ -450,3 +450,36 @@ def f_fsa(s):
 
 
 edit("drivers/soc/qcom/fsa4480-i2c.c", f_fsa)
+
+
+# 21) Link stage: many OPLUS private symbols are referenced but their defining
+#     translation units were dropped (macros disabled / broken symlinks). Provide
+#     global no-op definitions in one stub file and build it into drivers/.
+#     AArch64 C calling convention passes integer args in x0-x7, so "long"
+#     parameters accept any of these calls; C linking matches by symbol name.
+stub_c = "drivers/oplus_link_stub.c"
+with open(stub_c, "w") as f:
+    f.write("""/* auto stub: OPLUS private symbols whose providers are not published. */
+#include <linux/types.h>
+#include <linux/kernel.h>
+/* variables */
+int cpu_idle_pc_state[NR_CPUS];
+int kswapd_threads = 0;
+/* no-op functions (return 0 / false) */
+long oplus_invoke_syscall(long a, long b, long c, long d) { return 0; }
+bool is_fulldump_enable(void) { return false; }
+long oplus_exec_block(long a) { return 0; }
+long oplus_mount_block(long a, long b) { return 0; }
+long msm_drm_register_client(long a) { return 0; }
+long msm_drm_unregister_client(long a) { return 0; }
+long kevent_send_to_user(long a) { return 0; }
+long oplus_wpc_set_wrx_en_value(long a) { return 0; }
+long smblib_write(long a, long b, long c) { return 0; }
+long smblib_read(long a, long b, long c) { return 0; }
+long smblib_masked_write(long a, long b, long c, long d) { return 0; }
+""")
+print("++ created", stub_c)
+
+# add obj-y to drivers/Makefile (once)
+edit("drivers/Makefile", lambda s: s if 'oplus_link_stub.o' in s
+     else s + '\n# auto: OPLUS private symbol link stubs\nobj-y += oplus_link_stub.o\n')
