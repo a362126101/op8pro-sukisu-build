@@ -243,11 +243,6 @@ jobs:
           done
 
 
-      - name: 🩹 Repair OOS12 source leftovers
-        run: |
-          cd $GITHUB_WORKSPACE
-          python3 fix_leftovers.py
-
       - name: 🧰 Patch Kernel of Re:Kernel
         uses: ./.github/workflows/patch-rekernel
 
@@ -265,6 +260,11 @@ jobs:
 
       - name: 🛜 Patch Kernel of VPNHide
         uses: ./.github/workflows/patch-vpnhide
+
+      - name: 🩹 Repair OOS12 source leftovers (after all patches)
+        run: |
+          cd $GITHUB_WORKSPACE
+          python3 fix_leftovers.py
 
       - name: 🚀 Build Process
         uses: ./.github/workflows/build-process
