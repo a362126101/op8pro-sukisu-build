@@ -482,3 +482,52 @@ print("++ created", stub_c)
 # add obj-y to drivers/Makefile (once)
 edit("drivers/Makefile", lambda s: s if 'oplus_link_stub.o' in s
      else s + '\n# auto: OPLUS private symbol link stubs\nobj-y += oplus_link_stub.o\n')
+
+
+# 22) vmlinux link stage: SukiSU marks global flags with __read_mostly, but the
+#     sucompat hook injected into fs/open.c, fs/stat.c and fs/exec.c only sees a
+#     plain "extern bool" declaration. On this 4.19 arm64 OOS tree ld then fails:
+#       relocation truncated to fit: R_AARCH64_LDST32_ABS_LO12_NC against
+#       symbol `ksu_su_compat_enabled' defined in .data..read_mostly
+#     __read_mostly is only a cache-layout hint. Drop it from every KernelSU
+#     source so definitions match the plain extern declarations, and no other
+#     private flag can trigger the same failure in a later link.
+def strip_kernelsu_read_mostly():
+    total = 0
+    for dirpath, _, files in os.walk(".", followlinks=False):
+        low = dirpath.lower()
+        if "kernelsu" not in low and "sukisu" not in low:
+            continue
+        for fn in files:
+            if not fn.endswith((".c", ".h")):
+                continue
+            fp = os.path.join(dirpath, fn)
+            try:
+                with open(fp, encoding="utf-8", errors="surrogateescape") as f:
+                    s = f.read()
+                if "__read_mostly" not in s:
+                    continue
+                s2 = re.sub(r"[ \t]+__read_mostly\b", "", s)
+                if s2 != s:
+                    with open(fp, "w", encoding="utf-8", errors="surrogateescape") as f:
+                        f.write(s2)
+                    total += 1
+                    print("++ stripped __read_mostly", fp)
+            except OSError:
+                pass
+    # Also cover the (usual) case where KernelSU/kernel is reached through a
+    # differently named folder; the walk above already covers it by name, but
+    # make the primary definition explicit so a regression is obvious.
+    primary = "KernelSU/kernel/feature/sucompat.c"
+    if os.path.isfile(primary):
+        with open(primary, encoding="utf-8", errors="surrogateescape") as f:
+            body = f.read()
+        if "__read_mostly" in body:
+            with open(primary, "w", encoding="utf-8", errors="surrogateescape") as f:
+                f.write(re.sub(r"[ \t]+__read_mostly\b", "", body))
+            print("++ stripped __read_mostly (primary)", primary)
+    print(f"++ KernelSU __read_mostly files stripped: {total}")
+
+
+strip_kernelsu_read_mostly()
+
