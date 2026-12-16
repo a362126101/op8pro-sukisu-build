@@ -283,6 +283,41 @@ jobs:
         run: |
           cd $GITHUB_WORKSPACE
           python3 fix_leftovers.py
+          # A13 fix 1: oplus_nwpower.c uses unpublished get_cached_platform_id()/LAGOON.
+          # For instantnoodlep (not LAGOON platform) this branch never applies -> strip it.
+          NW=device_kernel/net/oplus_nwpower/oplus_nwpower.c
+          if [ -f "$NW" ]; then
+            python3 - "$NW" <<'PYEOF'
+import sys,re
+p=sys.argv[1]
+s=open(p,encoding='utf-8',errors='replace').read()
+old="""bool bts_net_exist(void)
+{
+        int platform_id = get_cached_platform_id();
+        if (platform_id == LAGOON) {
+                bts_net_clear();
+        }
+	return bts_net_wakeup_buffer[0] == 0 ? false : true;
+}"""
+new="""bool bts_net_exist(void)
+{
+	return bts_net_wakeup_buffer[0] == 0 ? false : true;
+}"""
+if old in s:
+    s=s.replace(old,new); print("[a13fix] stripped LAGOON branch in oplus_nwpower.c")
+elif 'get_cached_platform_id' in s:
+    s=re.sub(r'\s*int platform_id = get_cached_platform_id\(\);\s*if \(platform_id == LAGOON\) \{\s*bts_net_clear\(\);\s*\}','',s)
+    print("[a13fix] regex-stripped LAGOON branch")
+open(p,'w',encoding='utf-8').write(s)
+PYEOF
+          fi
+          # A13 fix 2: qcom-spmi-adc5.c has .battemp_for_adc field not present in
+          # the open-source struct adc_data -> drop that initializer line.
+          AD=device_kernel/drivers/iio/adc/qcom-spmi-adc5.c
+          if [ -f "$AD" ]; then
+            sed -i '/\.battemp_for_adc/d' "$AD"
+            echo "[a13fix] removed .battemp_for_adc initializer"
+          fi
 
       - name: 🚀 Build Process
         uses: ./.github/workflows/build-process
