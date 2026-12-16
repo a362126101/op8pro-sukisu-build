@@ -194,7 +194,16 @@ jobs:
             # percpu-rwsem.h, but include/linux/sched_assist is a dangling
             # symlink to unpublished vendor/oplus code -> header missing.
             sed -i -E 's/^CONFIG_LOCKING_PROTECT=y/# CONFIG_LOCKING_PROTECT is not set/' "$DEFCONFIG"
-            echo "[+] OPlus Kconfig switches disabled (incl. SECURE_GUARD, VIRTUAL_RESERVE_MEMORY, LOCKING_PROTECT)"
+            # A13 fix: non-OPLUS-named private switches that reference
+            # unpublished vendor structs/code. Keep touch/charger ones intact.
+            for CFG in \
+              EMMC_SDCARD_OPTIMIZE EXFAT_FS SDCARD_FS CS_F61_NDT \
+              RECORD_MDMRST ZRAM_WRITEBACK UFSPlus UFSPLUS \
+              FEEDBACK OPROJECT PROJECTINFO CMDLINE PHOENIX \
+              KMSG_WB DUMP_DEVICE_INFO QCOM_MINIDUMP_ENHANCE; do
+              sed -i -E "s/^CONFIG_${CFG}=y/# CONFIG_${CFG} is not set/" "$DEFCONFIG"
+            done
+            echo "[+] OPlus Kconfig switches disabled (+ A13 private feature set)"
           fi
 
       - name: 🪛 Extra Kernel Options
