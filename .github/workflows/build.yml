@@ -356,6 +356,16 @@ jobs:
             printf '%s\n' 'obj-$(CONFIG_QPNP_SMB5) += qpnp-smb5.o smb5-lib.o' >> "$CHG"
             echo "[a13fix] enabled qpnp-smb5.o + smb5-lib.o (usb power_supply registration)"
           fi
+          # A13 fix 7: fix_leftovers.py generates drivers/oplus_link_stub.c with
+          # no-op smblib_write/read/masked_write stubs because smb5-lib.o used
+          # to be absent. With fix 6 the real implementation is linked ->
+          # 3 "multiple definition" errors at vmlinux link (Error 1/2).
+          # Drop exactly those 3 stub lines; all other OPLUS stubs stay.
+          STUB=device_kernel/drivers/oplus_link_stub.c
+          if [ -f "$STUB" ]; then
+            sed -i '/^long smblib_/d' "$STUB"
+            echo "[a13fix] removed 3 smblib_* no-op stubs (real smb5-lib.o provides them)"
+          fi
 
       - name: 🚀 Build Process
         uses: ./.github/workflows/build-process
