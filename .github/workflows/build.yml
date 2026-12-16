@@ -374,11 +374,13 @@ jobs:
           # here. The table is therefore ~50 entries short: every lookup is
           # shifted and psp >= ARRAY_SIZE() reads past the array, handing
           # kstruprdup()/strlen() a garbage attr->attr.name -> early panic.
-          # fix_uevent.py makes the table unconditional (matching the enum),
-          # bounds-checks every text-array/strval rendering and cuts any
+          # fix_uevent_min.py keeps the attribute table EXACTLY as built
+          # (r5/r6 experiment: expanding the table aligned the indices but
+          # exposed a different early boot failure), and only bounds-checks
+          # every text-array/strval rendering and cuts any out-of-range or
           # unreadable property out of the uevent instead of crashing.
-          python3 fix_uevent.py
-          echo "[a13fix] power_supply uevent rendering hardened (fix 8)"
+          python3 fix_uevent_min.py
+          echo "[a13fix] power_supply uevent rendering hardened (fix 8 min)"
 
       - name: 🚀 Build Process
         uses: ./.github/workflows/build-process
