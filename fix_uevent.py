@@ -39,11 +39,15 @@ out = []
 stripped = 0
 for line in lines:
     t = line.strip()
-    if t.startswith("#ifdef OPLUS_FEATURE_CHG_BASIC") or t.startswith("#ifndef OPLUS_FEATURE_CHG_BASIC"):
+    # The build's "Fix broken Kconfig symlinks" step rewrites every
+    # "#ifdef OPLUS_FEATURE_*" into "#if 0" before we get here, so accept
+    # both the pristine and the rewritten form of the guard.
+    if t.startswith("#ifdef OPLUS_FEATURE_CHG_BASIC") or \
+       t.startswith("#ifndef OPLUS_FEATURE_CHG_BASIC") or t == "#if 0":
         stack.append("strip")
         stripped += 1
         continue
-    if t.startswith("#ifdef") or t.startswith("#ifndef"):
+    if t.startswith("#if"):
         stack.append("keep")
         out.append(line)
         continue
