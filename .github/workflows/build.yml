@@ -328,6 +328,19 @@ jobs:
             python3 -c 'import re; p="device_kernel/drivers/power/supply/qcom/qpnp-fg-gen4.c"; s=open(p).read(); s2=re.sub(r"\n\trc = of_property_match_string\(fg->dev->of_node, \"io-channel-names\",\n\s*\"batt-therm\"\);\n\n\tif \(rc >= 0\) \{.*?chip->batt_therm_chan = NULL;\n\s*return rc;\n\s*\}\n\t\}\n", "", s, flags=re.S); open(p,"w").write(s2); print("[a13fix] batt-therm block removed:", len(s)-len(s2), "bytes")'
             echo "[a13fix] stripped unguarded batt-therm probe block in qpnp-fg-gen4.c"
           fi
+          # A13 fix 5: ion_system_heap.c's boot-time refill kthread runs only under
+          # #ifndef CONFIG_OPLUS_ION_BOOSTPOOL and loops until the ION pools hold
+          # MIN_ION_POOL_PAGES_BOOTUP (102400 pages = 400MB) x N -> early OOM panic
+          # ("System is deadlocked on memory", Comm: ion_pool_refill, CMA exhausted).
+          # Vendor boostpool CANNOT be enabled here: oplus_ion_boost_pool.h is a
+          # dangling symlink to unpublished vendor/oplus/... and the .c is absent
+          # while ion/Makefile has obj-$(CONFIG_OPLUS_ION_BOOSTPOOL) += ... .
+          # So keep the known-good defconfig and disable both refill paths in source.
+          ION=device_kernel/drivers/staging/android/ion/ion_system_heap.c
+          if [ -f "$ION" ]; then
+            python3 -c 'p="device_kernel/drivers/staging/android/ion/ion_system_heap.c"; f=open(p,newline=""); s=f.read(); f.close(); assert s.count("IS_ENABLED(CONFIG_ION_POOL_AUTO_REFILL);")==1 and s.count("tsk = kthread_run(fill_pool_kworkthread")==1; s=s.replace("IS_ENABLED(CONFIG_ION_POOL_AUTO_REFILL);","false; /* [a13fix] no vendor boostpool */"); s=s.replace("tsk = kthread_run(fill_pool_kworkthread, heap, \"ion_pool_refill\");","tsk = NULL; /* [a13fix] boot refill disabled */"); f=open(p,"w",newline=""); f.write(s); f.close(); print("[a13fix] ION boot-time/async pool refill disabled")'
+            echo "[a13fix] disabled boot-time ION pool refill (OOM panic fix)"
+          fi
 
       - name: 🚀 Build Process
         uses: ./.github/workflows/build-process
