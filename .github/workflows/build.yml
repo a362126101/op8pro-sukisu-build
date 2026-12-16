@@ -245,6 +245,20 @@ jobs:
             printf '# auto-generated empty Makefile for vendor placeholder\n' > "$d/Makefile" 2>/dev/null || continue
             echo "[fix2] added $d/Makefile"
           done
+          # A13 fix: techpack/Kbuild auto-adds ALL first-level dirs via find,
+          # but camera/display/video are uninitialized submodules (empty dirs)
+          # -> "No rule to make target techpack/<x>/Makefile". Give every
+          # techpack child dir lacking a Makefile an empty one (stub/ keeps its
+          # real Makefile).
+          if [ -f techpack/Kbuild ]; then
+            for d in techpack/*/; do
+              d=${d%/}
+              [ -d "$d" ] || continue
+              [ -f "$d/Makefile" ] && continue
+              printf '# auto-generated empty Makefile for uninitialized techpack submodule\n' > "$d/Makefile"
+              echo "[fix3] added $d/Makefile"
+            done
+          fi
 
 
       - name: 🧰 Patch Kernel of Re:Kernel
