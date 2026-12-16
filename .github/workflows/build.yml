@@ -1,4 +1,4 @@
-name: Build OnePlus 8 Pro (ColorOS 12.1 A12) SukiSU + SUSFS
+name: Build OnePlus 8 Pro (OOS 13.1 A13) SukiSU + SUSFS
 
 on:
   workflow_call:
@@ -16,7 +16,7 @@ env:
   EXTRA_CMDS : ""
 
   KERNEL_SOURCE : "https://github.com/OnePlusOSS/android_kernel_oneplus_sm8250.git"
-  KERNEL_BRANCH : "oneplus/sm8250_s_12.1"
+  KERNEL_BRANCH : "oneplus/sm8250_t_13.1_op8"
 
   CLANG_SOURCE : "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android12L-release/clang-r416183b.tar.gz"
   CLANG_BRANCH : ""
@@ -50,7 +50,7 @@ env:
   NEED_SAFE_DTBO : false
   GENERATE_DTB : "false"
 
-  ROM_TEXT : "coloros12.1_a12_sukisu_susfs"
+  ROM_TEXT : "oos13.1_a13_sukisu_susfs"
 
   PYTHON_VERSION: "3"
   PACK_METHOD: "AnyKernel3"
@@ -89,7 +89,7 @@ env:
 
 jobs:
   build-kernel:
-    name: OnePlus 8 Pro (ColorOS 12.1 A12) SukiSU + SUSFS
+    name: OnePlus 8 Pro (OOS 13.1 A13) SukiSU + SUSFS
     runs-on: ubuntu-22.04
     env:
       CCACHE_COMPILERCHECK: "%compiler% -dumpmachine; %compiler% -dumpversion"
