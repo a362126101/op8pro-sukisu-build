@@ -341,6 +341,21 @@ jobs:
             python3 -c 'p="device_kernel/drivers/staging/android/ion/ion_system_heap.c"; f=open(p,newline=""); s=f.read(); f.close(); assert s.count("IS_ENABLED(CONFIG_ION_POOL_AUTO_REFILL);")==1 and s.count("tsk = kthread_run(fill_pool_kworkthread")==1; s=s.replace("IS_ENABLED(CONFIG_ION_POOL_AUTO_REFILL);","false; /* [a13fix] no vendor boostpool */"); s=s.replace("tsk = kthread_run(fill_pool_kworkthread, heap, \"ion_pool_refill\");","tsk = NULL; /* [a13fix] boot refill disabled */"); f=open(p,"w",newline=""); f.write(s); f.close(); print("[a13fix] ION boot-time/async pool refill disabled")'
             echo "[a13fix] disabled boot-time ION pool refill (OOM panic fix)"
           fi
+          # A13 fix 6: qpnp-smb5.c registers the "usb" power_supply via
+          # smb5_init_usb_psy(). The official Makefile comments out the line
+          # containing qpnp-smb5.o smb5-lib.o (vendor OPLUS private charger),
+          # so power_supply_get_by_name("usb") in policy_engine.c:5072 always
+          # returns NULL -> usbpd_create returns -EPROBE_DEFER forever ->
+          # dwc3/extcon never ready -> USB gadget never enumerates -> Orange
+          # State stuck, no adb/fastboot, no 900E. Both files only include
+          # upstream headers + local headers, no OPLUS private deps, and all
+          # their sibling objects (step-chg-jeita/battery/pmic-voter/
+          # storm-watch/schgm-flash) are already built. CONFIG_QPNP_SMB5=y.
+          CHG=device_kernel/drivers/power/supply/qcom/Makefile
+          if [ -f "$CHG" ] && ! grep -q '^obj-.*qpnp-smb5\.o' "$CHG"; then
+            printf '%s\n' 'obj-$(CONFIG_QPNP_SMB5) += qpnp-smb5.o smb5-lib.o' >> "$CHG"
+            echo "[a13fix] enabled qpnp-smb5.o + smb5-lib.o (usb power_supply registration)"
+          fi
 
       - name: 🚀 Build Process
         uses: ./.github/workflows/build-process
