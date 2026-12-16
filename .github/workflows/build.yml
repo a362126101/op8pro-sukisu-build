@@ -381,6 +381,21 @@ jobs:
           # unreadable property out of the uevent instead of crashing.
           python3 fix_uevent_min.py
           echo "[a13fix] power_supply uevent rendering hardened (fix 8 min)"
+          # A13 fix 9 (DEBUG PROBE ONLY -- no driver behaviour change):
+          # r5/r6 die ~10s into boot with NO panic stack in pstore. Cause:
+          # (a) CONFIG_QCOM_FORCE_WDOG_BITE_ON_PANIC=y resets the SoC the
+          #     instant panic hits, before the pstore notifier can dump a
+          #     stack; (b) CONFIG_PSTORE_DMESG is absent, so the dmesg
+          #     ring buffer is never written to ramoops on panic.
+          # Enable the minimum needed to persist the NEXT crash:
+          #   - disable force watchdog bite on panic
+          #   - PANIC_TIMEOUT  -1 -> 30 (flush time, then reboot)
+          #   - +CONFIG_PSTORE_DMESG=y  -> /sys/fs/pstore/dmesg-ramoops-*
+          #   - +CONFIG_DEBUG_BUGVERBOSE=y -> richer call traces
+          # Kernel cmdline gets ignore_loglevel loglevel=8 initcall_debug
+          # locally at boot-image build time (not here).
+          python3 fix_debug_probe.py
+          echo "[a13fix] DEBUG PROBE applied: no wdog bite, panic=30, PSTORE_DMESG, BUGVERBOSE"
 
       - name: 🚀 Build Process
         uses: ./.github/workflows/build-process
