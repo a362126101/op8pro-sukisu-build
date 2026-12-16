@@ -190,7 +190,11 @@ jobs:
             sed -i -E 's/^CONFIG_OPLUS_SECURE_GUARD=y/CONFIG_OPLUS_SECURE_GUARD=n/' "$DEFCONFIG"
             # VIRTUAL_RESERVE_MEMORY pulls in private arch_mmap.h structs.
             sed -i -E 's/^CONFIG_VIRTUAL_RESERVE_MEMORY=y/# CONFIG_VIRTUAL_RESERVE_MEMORY is not set/' "$DEFCONFIG"
-            echo "[+] OPlus Kconfig switches disabled (incl. SECURE_GUARD, VIRTUAL_RESERVE_MEMORY)"
+            # A13 fix: LOCKING_PROTECT pulls in sched_assist_locking.h via
+            # percpu-rwsem.h, but include/linux/sched_assist is a dangling
+            # symlink to unpublished vendor/oplus code -> header missing.
+            sed -i -E 's/^CONFIG_LOCKING_PROTECT=y/# CONFIG_LOCKING_PROTECT is not set/' "$DEFCONFIG"
+            echo "[+] OPlus Kconfig switches disabled (incl. SECURE_GUARD, VIRTUAL_RESERVE_MEMORY, LOCKING_PROTECT)"
           fi
 
       - name: 🪛 Extra Kernel Options
