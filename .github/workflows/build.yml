@@ -366,6 +366,19 @@ jobs:
             sed -i '/^long smblib_/d' "$STUB"
             echo "[a13fix] removed 3 smblib_* no-op stubs (real smb5-lib.o provides them)"
           fi
+          # A13 fix 8: r4 900E -- __pi_strlen <- dev_uevent <-
+          # power_supply_changed_work(). power_supply.h declares the OPLUS
+          # private property block unconditionally (its #ifdef is commented
+          # out), but power_supply_sysfs.c guards the matching entries in
+          # power_supply_attrs[] with OPLUS_FEATURE_CHG_BASIC, which is OFF
+          # here. The table is therefore ~50 entries short: every lookup is
+          # shifted and psp >= ARRAY_SIZE() reads past the array, handing
+          # kstruprdup()/strlen() a garbage attr->attr.name -> early panic.
+          # fix_uevent.py makes the table unconditional (matching the enum),
+          # bounds-checks every text-array/strval rendering and cuts any
+          # unreadable property out of the uevent instead of crashing.
+          python3 fix_uevent.py
+          echo "[a13fix] power_supply uevent rendering hardened (fix 8)"
 
       - name: 🚀 Build Process
         uses: ./.github/workflows/build-process
