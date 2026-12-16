@@ -308,6 +308,14 @@ jobs:
             sed -i '/\.battemp_for_adc/d' "$AD"
             echo "[a13fix] removed .battemp_for_adc initializer"
           fi
+          # A13 fix 3: nq-nci.c nfcc_hw_check() references nci_reset_ntf which is
+          # a local var of a DIFFERENT function (upstream source bug). Drop the
+          # 7-line "Read Notification of RESET command" block; NFC optional.
+          NQ=device_kernel/drivers/nfc/nq-nci.c
+          if [ -f "$NQ" ]; then
+            sed -i '/\/\* Read Notification of RESET command \*\//,+6d' "$NQ"
+            echo "[a13fix] dropped undeclared nci_reset_ntf block in nq-nci.c"
+          fi
 
       - name: 🚀 Build Process
         uses: ./.github/workflows/build-process
