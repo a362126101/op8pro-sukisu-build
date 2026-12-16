@@ -200,7 +200,9 @@ jobs:
               EMMC_SDCARD_OPTIMIZE EXFAT_FS SDCARD_FS CS_F61_NDT \
               RECORD_MDMRST ZRAM_WRITEBACK UFSPlus UFSPLUS \
               FEEDBACK OPROJECT PROJECTINFO CMDLINE PHOENIX \
-              KMSG_WB DUMP_DEVICE_INFO QCOM_MINIDUMP_ENHANCE; do
+              KMSG_WB DUMP_DEVICE_INFO QCOM_MINIDUMP_ENHANCE \
+              UFSFEATURE UFSTW UFSTW_IGNORE_GUARANTEE_BIT \
+              UFSTW_BOOT_ENABLED UFSHID UFSHID_POC; do
               sed -i -E "s/^CONFIG_${CFG}=y/# CONFIG_${CFG} is not set/" "$DEFCONFIG"
             done
             echo "[+] OPlus Kconfig switches disabled (+ A13 private feature set)"
@@ -315,6 +317,16 @@ jobs:
           if [ -f "$NQ" ]; then
             sed -i '/\/\* Read Notification of RESET command \*\//,+6d' "$NQ"
             echo "[a13fix] dropped undeclared nci_reset_ntf block in nq-nci.c"
+          fi
+          # A13 fix 4: qpnp-fg-gen4.c declares batt_therm_chan only under
+          # OPLUS_FEATURE_CHG_BASIC (disabled here), but the "batt-therm" DT
+          # probe block in fg_gen4_parse_dt() is NOT guarded -> upstream bug.
+          # Strip that unguarded probe block; the remaining uses are all inside
+          # #ifdef OPLUS_FEATURE_CHG_BASIC and never compiled.
+          FG=device_kernel/drivers/power/supply/qcom/qpnp-fg-gen4.c
+          if [ -f "$FG" ]; then
+            python3 -c 'import re; p="device_kernel/drivers/power/supply/qcom/qpnp-fg-gen4.c"; s=open(p).read(); s2=re.sub(r"\n\trc = of_property_match_string\(fg->dev->of_node, \"io-channel-names\",\n\s*\"batt-therm\"\);\n\n\tif \(rc >= 0\) \{.*?chip->batt_therm_chan = NULL;\n\s*return rc;\n\s*\}\n\t\}\n", "", s, flags=re.S); open(p,"w").write(s2); print("[a13fix] batt-therm block removed:", len(s)-len(s2), "bytes")'
+            echo "[a13fix] stripped unguarded batt-therm probe block in qpnp-fg-gen4.c"
           fi
 
       - name: 🚀 Build Process
