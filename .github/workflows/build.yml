@@ -396,6 +396,15 @@ jobs:
           # locally at boot-image build time (not here).
           python3 fix_debug_probe.py
           echo "[a13fix] DEBUG PROBE applied: no wdog bite, panic=30, PSTORE_DMESG, BUGVERBOSE"
+          # A13 fix 10 (ROOT CAUSE of late-init 900E): OnePlusOSS ships fs/erofs
+          # as a dangling symlink -> the symlink-fix step makes it an EMPTY dir,
+          # so CONFIG_EROFS_FS=y but the driver is NOT built. OOS13.1 mounts
+          # /system /vendor /product as EROFS -> no userspace -> watchdog 900E
+          # with no panic stack. Restore the matching 4.19 sm8250 erofs driver
+          # from the bundled tarball, and re-enable CONFIG_OPLUS_FEATURE_EROFS
+          # which the earlier bulk OPLUS sed wrongly turned off (fs/Makefile gate).
+          python3 fix_erofs.py
+          echo "[a13fix] erofs driver restored + OPLUS_FEATURE_EROFS gate re-enabled"
 
       - name: 🚀 Build Process
         uses: ./.github/workflows/build-process
